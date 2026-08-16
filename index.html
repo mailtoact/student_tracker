@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tutoring Attendance Tracker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 20px auto; padding: 0 15px; background: #f4f6f8; }
+    h1 { color: #1e293b; }
+    .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    input, button { padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 4px; }
+    input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; }
+    button { background: #2563eb; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1d4ed8; }
+    button.action-btn { padding: 6px 12px; margin: 2px; }
+    button.deduct { background: #e11d48; }
+    button.deduct:hover { background: #be123c; }
+    button.add { background: #16a34a; }
+    button.add:hover { background: #15803d; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; }
+    .low-sessions { color: #dc2626; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h1>Tutoring Attendance Tracker</h1>
+
+  <div class="card">
+    <h3>Add / Top-Up Student</h3>
+    <input type="text" id="studentName" placeholder="Student Name">
+    <input type="number" id="sessionCount" placeholder="Number of Sessions (e.g., 10)">
+    <button onclick="addStudent()">Save Student</button>
+  </div>
+
+  <div class="card">
+    <h3>Student Roster (20-30 Capacity)</h3>
+    <input type="text" id="searchInput" onkeyup="renderStudents()" placeholder="Search student name...">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Remaining Sessions</th>
+          <th>Quick Actions</th>
+        </tr>
+      </thead>
+      <tbody id="studentTableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    let students = JSON.parse(localStorage.getItem('tutoring_students')) || [];
+
+    function saveAndRender() {
+      localStorage.setItem('tutoring_students', JSON.stringify(students));
+      renderStudents();
+    }
+
+    function addStudent() {
+      const nameInput = document.getElementById('studentName');
+      const countInput = document.getElementById('sessionCount');
+      const name = nameInput.value.trim();
+      const count = parseInt(countInput.value, 10);
+
+      if (!name || isNaN(count)) return alert('Please enter valid name and session count');
+
+      const existing = students.find(s => s.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        existing.sessions += count;
+      } else {
+        students.push({ id: Date.now(), name: name, sessions: count });
+      }
+
+      nameInput.value = '';
+      countInput.value = '';
+      saveAndRender();
+    }
+
+    function checkIn(id) {
+      const student = students.find(s => s.id === id);
+      if (student && student.sessions > 0) {
+        student.sessions -= 1;
+        saveAndRender();
+      } else {
+        alert('No remaining sessions left for this student!');
+      }
+    }
+
+    function addSession(id) {
+      const student = students.find(s => s.id === id);
+      if (student) {
+        student.sessions += 1;
+        saveAndRender();
+      }
+    }
+
+    function deleteStudent(id) {
+      if (confirm('Are you sure you want to delete this student?')) {
+        students = students.filter(s => s.id !== id);
+        saveAndRender();
+      }
+    }
+
+    function renderStudents() {
+      const tbody = document.getElementById('studentTableBody');
+      const search = document.getElementById('searchInput').value.toLowerCase();
+      tbody.innerHTML = '';
+
+      students
+        .filter(s => s.name.toLowerCase().includes(search))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach(s => {
+          const row = document.createElement('tr');
+          const isLow = s.sessions <= 2 ? 'class="low-sessions"' : '';
+          row.innerHTML = `
+            <td><strong>${s.name}</strong></td>
+            <td ${isLow}>${s.sessions} session${s.sessions !== 1 ? 's' : ''} left</td>
+            <td>
+              <button class="action-btn deduct" onclick="checkIn(${s.id})">-1 Check-In</button>
+              <button class="action-btn add" onclick="addSession(${s.id})">+1 Add</button>
+              <button class="action-btn" style="background:#64748b" onclick="deleteStudent(${s.id})">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(row);
+        });
+    }
+
+    renderStudents();
+  </script>
+</body>
+</html>
