@@ -5,22 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tutoring Attendance Tracker</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 20px auto; padding: 0 15px; background: #f4f6f8; }
-    h1 { color: #1e293b; }
+    body { font-family: system-ui, sans-serif; max-width: 850px; margin: 20px auto; padding: 0 15px; background: #f4f6f8; color: #1e293b; }
+    h1 { color: #0f172a; }
     .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
-    input, button { padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 4px; }
-    input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; }
+    input, button { padding: 10px; margin: 5px 0; border: 1px solid #cbd5e1; border-radius: 4px; }
+    input[type="text"], input[type="number"], input[type="datetime-local"] { width: 100%; box-sizing: border-box; }
     button { background: #2563eb; color: white; border: none; cursor: pointer; font-weight: bold; }
     button:hover { background: #1d4ed8; }
-    button.action-btn { padding: 6px 12px; margin: 2px; }
-    button.deduct { background: #e11d48; }
-    button.deduct:hover { background: #be123c; }
-    button.add { background: #16a34a; }
-    button.add:hover { background: #15803d; }
+    button.action-btn { padding: 6px 10px; margin: 2px; font-size: 13px; }
+    button.deduct { background: #16a34a; }
+    button.deduct:hover { background: #15803d; }
+    button.history { background: #0284c7; }
+    button.history:hover { background: #0369a1; }
+    button.danger { background: #94a3b8; }
+    button.danger:hover { background: #64748b; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
     th { background: #f8fafc; }
     .low-sessions { color: #dc2626; font-weight: bold; }
+    .history-box { background: #f1f5f9; padding: 10px; border-radius: 6px; margin-top: 8px; font-size: 13px; }
+    .history-list { list-style: none; padding-left: 0; margin: 5px 0 0 0; }
+    .history-item { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #cbd5e1; }
+    .history-item:last-child { border-bottom: none; }
+    .remove-log { color: #ef4444; cursor: pointer; font-weight: bold; margin-left: 10px; }
   </style>
 </head>
 <body>
@@ -35,13 +42,13 @@
   </div>
 
   <div class="card">
-    <h3>Student Roster (20-30 Capacity)</h3>
+    <h3>Student Roster</h3>
     <input type="text" id="searchInput" onkeyup="renderStudents()" placeholder="Search student name...">
     <table>
       <thead>
         <tr>
           <th>Name</th>
-          <th>Remaining Sessions</th>
+          <th>Remaining</th>
           <th>Quick Actions</th>
         </tr>
       </thead>
@@ -51,6 +58,7 @@
 
   <script>
     let students = JSON.parse(localStorage.getItem('tutoring_students')) || [];
+    let openHistoryId = null;
 
     function saveAndRender() {
       localStorage.setItem('tutoring_students', JSON.stringify(students));
@@ -63,13 +71,13 @@
       const name = nameInput.value.trim();
       const count = parseInt(countInput.value, 10);
 
-      if (!name || isNaN(count)) return alert('Please enter valid name and session count');
+      if (!name || isNaN(count)) return alert('Please enter a valid name and session count');
 
       const existing = students.find(s => s.name.toLowerCase() === name.toLowerCase());
       if (existing) {
         existing.sessions += count;
       } else {
-        students.push({ id: Date.now(), name: name, sessions: count });
+        students.push({ id: Date.now(), name: name, sessions: count, history: [] });
       }
 
       nameInput.value = '';
@@ -77,14 +85,21 @@
       saveAndRender();
     }
 
-    function checkIn(id) {
+    function checkIn(id, customDate = null) {
       const student = students.find(s => s.id === id);
-      if (student && student.sessions > 0) {
-        student.sessions -= 1;
-        saveAndRender();
-      } else {
-        alert('No remaining sessions left for this student!');
+      if (!student) return;
+
+      if (student.sessions <= 0 && !confirm('This student has 0 sessions left. Force check-in anyway?')) {
+        return;
       }
+
+      const timestamp = customDate ? new Date(customDate).toLocaleString() : new Date().toLocaleString();
+      
+      student.sessions -= 1;
+      if (!student.history) student.history = [];
+      student.history.unshift(timestamp); // Add to beginning of array
+      
+      saveAndRender();
     }
 
     function addSession(id) {
@@ -95,9 +110,24 @@
       }
     }
 
+    function toggleHistory(id) {
+      openHistoryId = openHistoryId === id ? null : id;
+      renderStudents();
+    }
+
+    function deleteHistoryItem(studentId, index) {
+      const student = students.find(s => s.id === studentId);
+      if (student && confirm('Remove this attendance record and restore 1 session?')) {
+        student.history.splice(index, 1);
+        student.sessions += 1;
+        saveAndRender();
+      }
+    }
+
     function deleteStudent(id) {
-      if (confirm('Are you sure you want to delete this student?')) {
+      if (confirm('Are you sure you want to delete this student and all their records?')) {
         students = students.filter(s => s.id !== id);
+        if (openHistoryId === id) openHistoryId = null;
         saveAndRender();
       }
     }
@@ -111,15 +141,41 @@
         .filter(s => s.name.toLowerCase().includes(search))
         .sort((a, b) => a.name.localeCompare(b.name))
         .forEach(s => {
+          if (!s.history) s.history = [];
           const row = document.createElement('tr');
           const isLow = s.sessions <= 2 ? 'class="low-sessions"' : '';
+          const isHistoryOpen = openHistoryId === s.id;
+
+          let historyHTML = '';
+          if (isHistoryOpen) {
+            const historyItems = s.history.length === 0 
+              ? '<li><em>No check-ins recorded yet.</em></li>'
+              : s.history.map((dateStr, idx) => `
+                  <li class="history-item">
+                    <span>📅 ${dateStr}</span>
+                    <span class="remove-log" onclick="deleteHistoryItem(${s.id}, ${idx})" title="Delete check-in and restore 1 session">✕</span>
+                  </li>
+                `).join('');
+
+            historyHTML = `
+              <div class="history-box">
+                <strong>Check-In History (${s.history.length} total)</strong>
+                <ul class="history-list">${historyItems}</ul>
+              </div>
+            `;
+          }
+
           row.innerHTML = `
-            <td><strong>${s.name}</strong></td>
-            <td ${isLow}>${s.sessions} session${s.sessions !== 1 ? 's' : ''} left</td>
             <td>
-              <button class="action-btn deduct" onclick="checkIn(${s.id})">-1 Check-In</button>
-              <button class="action-btn add" onclick="addSession(${s.id})">+1 Add</button>
-              <button class="action-btn" style="background:#64748b" onclick="deleteStudent(${s.id})">Delete</button>
+              <strong>${s.name}</strong>
+              ${historyHTML}
+            </td>
+            <td ${isLow}>${s.sessions} left</td>
+            <td>
+              <button class="action-btn deduct" onclick="checkIn(${s.id})">✓ Check-In</button>
+              <button class="action-btn history" onclick="toggleHistory(${s.id})">${isHistoryOpen ? 'Hide Log' : 'History (' + s.history.length + ')'}</button>
+              <button class="action-btn add" style="background:#475569" onclick="addSession(${s.id})">+1</button>
+              <button class="action-btn danger" onclick="deleteStudent(${s.id})">Delete</button>
             </td>
           `;
           tbody.appendChild(row);
